@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SME Guard &mdash; Threat Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+    <!-- Top Navbar -->
+    <nav class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <span class="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="font-bold text-lg tracking-tight">SME Guard</span>
+                <span class="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded">v2.0</span>
+            </div>
+            <div class="flex items-center gap-4 text-sm">
+                <a href="/export.csv" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg transition">Export CSV</a>
+                <a href="/logout" class="text-slate-400 hover:text-white">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <p class="text-xs uppercase tracking-wider text-slate-400">Total Attacks Captured</p>
+                <p class="text-3xl font-bold mt-1">{{ stats.total_attacks }}</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <p class="text-xs uppercase tracking-wider text-slate-400">High Severity Threats</p>
+                <p class="text-3xl font-bold text-rose-400 mt-1">{{ stats.high_severity }}</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <p class="text-xs uppercase tracking-wider text-slate-400">Unique Attacker IPs</p>
+                <p class="text-3xl font-bold text-sky-400 mt-1">{{ stats.unique_ips }}</p>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <h2 class="text-sm font-semibold text-slate-300 mb-4">Attack Categories</h2>
+                <div class="h-60"><canvas id="categoryChart"></canvas></div>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <h2 class="text-sm font-semibold text-slate-300 mb-4">Top Origin Countries</h2>
+                <div class="h-60"><canvas id="countryChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Filter & Attack Log -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="p-4 border-b border-slate-800 flex flex-col sm:flex-row justify-between gap-3">
+                <h2 class="text-sm font-semibold text-slate-200 self-center">Recent Threat Activity</h2>
+                <form method="GET" class="flex flex-wrap gap-2">
+                    <input type="text" name="search" value="{{ search }}" placeholder="Search IP, country, path..."
+                           class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500">
+                    <select name="severity" onchange="this.form.submit()"
+                            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm">
+                        <option value="ALL" {% if severity == 'ALL' %}selected{% endif %}>All Severities</option>
+                        <option value="HIGH" {% if severity == 'HIGH' %}selected{% endif %}>HIGH</option>
+                        <option value="MEDIUM" {% if severity == 'MEDIUM' %}selected{% endif %}>MEDIUM</option>
+                        <option value="LOW" {% if severity == 'LOW' %}selected{% endif %}>LOW</option>
+                    </select>
+                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-sm font-medium">Filter</button>
+                </form>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-950/60 text-slate-400 text-xs uppercase">
+                        <tr>
+                            <th class="px-4 py-3">Time (UTC)</th>
+                            <th class="px-4 py-3">Severity</th>
+                            <th class="px-4 py-3">Category</th>
+                            <th class="px-4 py-3">Source IP & Origin</th>
+                            <th class="px-4 py-3">Target Path</th>
+                            <th class="px-4 py-3">Plain-English Summary</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800">
+                        {% for item in attacks %}
+                        <tr class="hover:bg-slate-800/40 cursor-pointer" onclick='openModal({{ item | tojson }})'>
+                            <td class="px-4 py-3 whitespace-nowrap text-slate-400 font-mono text-xs">{{ item.timestamp }}</td>
+                            <td class="px-4 py-3">
+                                {% if item.severity == 'HIGH' %}
+                                <span class="px-2 py-0.5 text-xs font-semibold rounded bg-rose-950 text-rose-300 border border-rose-800">HIGH</span>
+                                {% elif item.severity == 'MEDIUM' %}
+                                <span class="px-2 py-0.5 text-xs font-semibold rounded bg-amber-950 text-amber-300 border border-amber-800">MEDIUM</span>
+                                {% else %}
+                                <span class="px-2 py-0.5 text-xs font-semibold rounded bg-sky-950 text-sky-300 border border-sky-800">LOW</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 font-medium">{{ item.category }}</td>
+                            <td class="px-4 py-3">
+                                <div class="font-mono text-xs">{{ item.source_ip }}</div>
+                                <div class="text-xs text-slate-400">{{ item.country }} &bull; {{ item.isp }}</div>
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs text-slate-300 max-w-xs truncate">{{ item.method }} {{ item.path }}</td>
+                            <td class="px-4 py-3 text-slate-300 text-xs">{{ item.summary }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-slate-500">No attacks matching your filter yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Inspector Modal -->
+    <div id="detailModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50" onclick="if(event.target===this)this.classList.add('hidden')">
+        <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-6 space-y-4">
+            <div class="flex justify-between items-start">
+                <div>
+                    <h3 id="modalTitle" class="text-lg font-bold"></h3>
+                    <p id="modalSubtitle" class="text-xs text-slate-400 font-mono mt-0.5"></p>
+                </div>
+                <button onclick="document.getElementById('detailModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <p id="modalSummary" class="text-sm text-slate-300 bg-slate-950 p-3 rounded-lg border border-slate-800"></p>
+            <div>
+                <p class="text-xs uppercase text-slate-400 mb-1">User-Agent</p>
+                <pre id="modalAgent" class="bg-slate-950 p-3 rounded-lg text-xs font-mono text-slate-300 overflow-x-auto"></pre>
+            </div>
+            <div>
+                <p class="text-xs uppercase text-slate-400 mb-1">Query / Captured Payload</p>
+                <pre id="modalPayload" class="bg-slate-950 p-3 rounded-lg text-xs font-mono text-emerald-300 overflow-x-auto max-h-48"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const categories = {{ stats.categories | tojson }};
+        const countries = {{ stats.countries | tojson }};
+
+        new Chart(document.getElementById('categoryChart'), {
+            type: 'doughnut',
+            data: {
+                labels: categories.map(c => c.category),
+                datasets: [{
+                    data: categories.map(c => c.count),
+                    backgroundColor: ['#f43f5e', '#fb923c', '#facc15', '#38bdf8', '#a78bfa', '#34d399', '#94a3b8'],
+                    borderWidth: 0
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#cbd5e1' } } } }
+        });
+
+        new Chart(document.getElementById('countryChart'), {
+            type: 'bar',
+            data: {
+                labels: countries.map(c => c.country),
+                datasets: [{
+                    label: 'Attacks',
+                    data: countries.map(c => c.count),
+                    backgroundColor: '#10b981',
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                    y: { ticks: { color: '#94a3b8', precision: 0 }, grid: { color: '#1e293b' } }
+                }
+            }
+        });
+
+        function openModal(item) {
+            document.getElementById('modalTitle').textContent = `${item.category} (${item.severity})`;
+            document.getElementById('modalSubtitle').textContent = `${item.timestamp} UTC | ${item.source_ip} (${item.country} - ${item.isp})`;
+            document.getElementById('modalSummary').textContent = item.summary;
+            document.getElementById('modalAgent').textContent = item.user_agent || '(None)';
+            document.getElementById('modalPayload').textContent = `${item.method} ${item.path}${item.query_string ? '?' + item.query_string : ''}\n\n${item.payload || '(No body payload)'}`;
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>

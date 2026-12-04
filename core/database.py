@@ -65,3 +65,48 @@ def log_attack(event: dict) -> None:
                 event["summary"],
             ),
         )
+
+def get_dashboard_stats() -> dict:
+    """Return summary metrics, category breakdown, and top attacker countries."""
+    with get_connection() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM attacks").fetchone()[0]
+        high = conn.execute("SELECT COUNT(*) FROM attacks WHERE severity = 'HIGH'").fetchone()[0]
+        unique_ips = conn.execute("SELECT COUNT(DISTINCT source_ip) FROM attacks").fetchone()[0]
+
+        categories = conn.execute(
+            "SELECT category, COUNT(*) as count FROM attacks GROUP BY category ORDER BY count DESC"
+        ).fetchall()
+
+        countries = conn.execute(
+            "SELECT country, COUNT(*) as count FROM attacks GROUP BY country ORDER BY count DESC LIMIT 5"
+        ).fetchall()
+
+    return {
+        "total_attacks": total,
+        "high_severity": high,
+        "unique_ips": unique_ips,
+        "categories": [dict(row) for row in categories],
+        "countries": [dict(row) for row in countries],
+    }
+
+
+def get_recent_attacks(severity: str = "ALL", search: str = "", limit: int = 100) -> list[dict]:
+    """Fetch recent attacks with optional severity and IP/path search filters."""
+    query = "SELECT * FROM attacks WHERE 1=1"
+    params: list = []
+
+    if severity and severity != "ALL":
+        query += " AND severity = ?"
+        params.append(severity.upper())
+
+    if search:
+        query += " AND (source_ip LIKE ? OR path LIKE ? OR country LIKE ? OR category LIKE ?)"
+        term = f"%{search}%"
+        params.extend([term, term, term, term])
+
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+
+    with get_connection() as conn:
+        rows = conn.execute(query, params).fetchall()
+    return [dict(row) for row in rows]
