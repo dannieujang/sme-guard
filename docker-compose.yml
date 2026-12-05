@@ -1,0 +1,24 @@
+services:
+  honeypot:
+    build: .
+    container_name: sme-guard-honeypot
+    command: python honeypot/app.py
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    container_name: sme-guard-dashboard
+    command: python dashboard/app.py
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - honeypot
+    restart: unless-stopped
