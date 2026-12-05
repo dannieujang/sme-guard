@@ -3,6 +3,7 @@
 A lightweight, self-hosted web application honeypot and threat visibility dashboard built for Small and Medium Enterprises (SMEs).
 
 SME Guard deploys a realistic WordPress decoy to attract automated scanners, credential-stuffing bots, and web exploit probes, classifies incoming payloads in real time, and translates technical attack logs into plain-English insights for non-technical business owners.
+<img width="1256" height="948" alt="image" src="https://github.com/user-attachments/assets/07d0d9f8-d8d4-4dbf-9af5-ea92f837e5d0" />
 
 ---
 
